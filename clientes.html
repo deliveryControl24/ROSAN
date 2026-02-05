@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Clientes - ROSAN{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2>Gestión de Clientes</h2>
+    <button class="btn btn-primary" data-toggle="modal" data-target="#clienteModal" onclick="nuevoCliente()">
+        <i class="fas fa-plus"></i> Nuevo Cliente
+    </button>
+</div>
+<div class="card">
+    <div class="card-header"><i class="fas fa-users"></i> Lista de Clientes</div>
+    <div class="card-body">
+        <input type="text" class="form-control mb-3" id="buscarCliente" placeholder="Buscar clientes...">
+        <div class="table-responsive">
+            <table class="table table-hover" id="tablaClientes">
+                <thead>
+                    <tr><th>Nombre</th><th>Teléfono</th><th>Email</th><th>Dirección</th><th>Fecha Registro</th><th>Acciones</th></tr>
+                </thead>
+                <tbody><tr><td colspan="6" class="text-center"><i class="fas fa-spinner fa-spin"></i> Cargando...</td></tr></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="clienteModal">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 id="clienteModalTitulo">Nuevo Cliente</h5>
+                <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <form id="formCliente">
+                    <input type="hidden" id="clienteId">
+                    <div class="form-group"><label>Nombre *</label><input type="text" class="form-control" id="clienteNombre" required></div>
+                    <div class="form-group"><label>Teléfono</label><input type="text" class="form-control" id="clienteTelefono"></div>
+                    <div class="form-group"><label>Email</label><input type="email" class="form-control" id="clienteEmail"></div>
+                    <div class="form-group"><label>Dirección</label><textarea class="form-control" id="clienteDireccion" rows="2"></textarea></div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" id="btnGuardarCliente">Guardar</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+let clientes=[]; window.nuevoCliente=()=>{$('#clienteModalTitulo').text('Nuevo Cliente');$('#formCliente')[0].reset();$('#clienteId').val('');};
+function cargarClientes(){$.get('/api/clientes',d=>{clientes=d;mostrarClientes();});}
+function mostrarClientes(){const b=$('#buscarCliente').val().toLowerCase();
+let f=clientes.filter(c=>c.nombre.toLowerCase().includes(b)||c.telefono?.includes(b)||c.email?.toLowerCase().includes(b));
+let h='';f.forEach(c=>{const fecha=new Date(c.fecha_registro).toLocaleDateString('es-ES');
+h+=`<tr><td>${c.nombre}</td><td>${c.telefono||'-'}</td><td>${c.email||'-'}</td><td>${c.direccion||'-'}</td><td>${fecha}</td>
+<td><button class="btn btn-sm btn-warning" onclick="editarCliente(${c.id})"><i class="fas fa-edit"></i></button></td></tr>`;});
+$('#tablaClientes tbody').html(h||'<tr><td colspan="6" class="text-center text-muted">No hay clientes</td></tr>');}
+window.editarCliente=id=>{const c=clientes.find(x=>x.id===id);if(!c)return;
+$('#clienteModalTitulo').text('Editar Cliente');$('#clienteId').val(c.id);$('#clienteNombre').val(c.nombre);
+$('#clienteTelefono').val(c.telefono);$('#clienteEmail').val(c.email);$('#clienteDireccion').val(c.direccion);$('#clienteModal').modal('show');};
+$('#btnGuardarCliente').click(()=>{const d={nombre:$('#clienteNombre').val(),telefono:$('#clienteTelefono').val(),email:$('#clienteEmail').val(),direccion:$('#clienteDireccion').val()};
+if(!d.nombre){showMessage('El nombre es requerido','warning');return;}
+const id=$('#clienteId').val();$.ajax({url:'/api/clientes'+(id?'/'+id:''),method:id?'PUT':'POST',contentType:'application/json',data:JSON.stringify(d),
+success:()=>{showMessage('Cliente guardado','success');$('#clienteModal').modal('hide');cargarClientes();},error:()=>showMessage('Error al guardar','danger')});});
+$('#buscarCliente').on('input',mostrarClientes);$(()=>cargarClientes());
+</script>
+{% endblock %}

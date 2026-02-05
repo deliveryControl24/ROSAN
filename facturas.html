@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Facturas - ROSAN{% endblock %}
+{% block content %}
+<h2 class="mb-4">Facturas</h2>
+<div class="card">
+    <div class="card-header"><i class="fas fa-file-invoice"></i> Historial de Facturas</div>
+    <div class="card-body">
+        <div class="row mb-3">
+            <div class="col-md-6"><input type="text" class="form-control" id="buscarFactura" placeholder="Buscar por número o cliente..."></div>
+            <div class="col-md-3"><input type="date" class="form-control" id="fechaDesde"></div>
+            <div class="col-md-3"><input type="date" class="form-control" id="fechaHasta"></div>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover" id="tablaFacturas">
+                <thead><tr><th>Número</th><th>Fecha</th><th>Cliente</th><th>Total</th><th>Método Pago</th><th>Estado</th><th>Acciones</th></tr></thead>
+                <tbody><tr><td colspan="7" class="text-center"><i class="fas fa-spinner fa-spin"></i> Cargando...</td></tr></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="detalleModal">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 id="detalleModalTitulo">Detalle de Factura</h5>
+                <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body" id="detalleFacturaBody"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Cerrar</button>
+                <button type="button" class="btn btn-primary" id="btnImprimirDetalle"><i class="fas fa-print"></i> Imprimir</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+let facturas=[]; let facturaActual=null;
+function cargarFacturas(){$.get('/api/facturas',d=>{facturas=d;mostrarFacturas();});}
+function mostrarFacturas(){const b=$('#buscarFactura').val().toLowerCase(),fd=$('#fechaDesde').val(),fh=$('#fechaHasta').val();
+let f=facturas.filter(x=>{const fb=x.numero_factura.toLowerCase().includes(b)||(x.cliente_nombre?.toLowerCase().includes(b));
+let ff=true;if(fd)ff=ff&&x.fecha>=fd;if(fh)ff=ff&&x.fecha<=fh+' 23:59:59';return fb&&ff;});
+let h='';f.forEach(x=>{const fecha=new Date(x.fecha);
+h+=`<tr><td><a href="#" onclick="verDetalle(${x.id});return false;">${x.numero_factura}</a></td>
+<td>${fecha.toLocaleDateString('es-ES')} ${fecha.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'})}</td>
+<td>${x.cliente_nombre||'Cliente General'}</td><td><strong>$${parseFloat(x.total).toFixed(2)}</strong></td>
+<td>${x.metodo_pago}</td><td><span class="badge badge-success">${x.estado}</span></td>
+<td><button class="btn btn-sm btn-primary" onclick="descargarPDF(${x.id})"><i class="fas fa-file-pdf"></i></button></td></tr>`;});
+$('#tablaFacturas tbody').html(h||'<tr><td colspan="7" class="text-center text-muted">No hay facturas</td></tr>');}
+window.verDetalle=id=>{$.get('/api/facturas/'+id,d=>{facturaActual=id;const f=d.factura,det=d.detalles;
+$('#detalleModalTitulo').text('Factura '+f.numero_factura);
+let h=`<div class="mb-3"><strong>Cliente:</strong> ${f.cliente_nombre||'Cliente General'}<br>
+<strong>Fecha:</strong> ${new Date(f.fecha).toLocaleString('es-ES')}<br><strong>Método:</strong> ${f.metodo_pago}</div><table class="table table-sm">
+<thead><tr><th>Cant</th><th>Producto</th><th>Precio</th><th>Subtotal</th></tr></thead><tbody>`;
+det.forEach(i=>h+=`<tr><td>${i.cantidad}</td><td>${i.producto_nombre}</td><td>$${i.precio_unitario.toFixed(2)}</td><td>$${i.subtotal.toFixed(2)}</td></tr>`);
+h+=`</tbody></table><div class="text-right"><h5>Total: $${f.total.toFixed(2)}</h5></div>`;if(f.notas)h+=`<div class="mt-3"><strong>Notas:</strong> ${f.notas}</div>`;
+$('#detalleFacturaBody').html(h);$('#detalleModal').modal('show');});};
+window.descargarPDF=id=>window.open('/api/facturas/'+id+'/pdf','_blank');
+$('#btnImprimirDetalle').click(()=>facturaActual&&descargarPDF(facturaActual));
+$('#buscarFactura, #fechaDesde, #fechaHasta').on('change input',mostrarFacturas);
+$(()=>{cargarFacturas();$('#fechaDesde').val(new Date(Date.now()-7*864e5).toISOString().split('T')[0]);
+$('#fechaHasta').val(new Date().toISOString().split('T')[0]);});
+</script>
+{% endblock %}

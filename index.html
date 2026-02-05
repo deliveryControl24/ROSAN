@@ -1,0 +1,239 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - ROSAN{% endblock %}
+
+{% block content %}
+<h2 class="mb-4">Dashboard</h2>
+
+<!-- Estadísticas principales -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="icon text-success">
+                <i class="fas fa-dollar-sign"></i>
+            </div>
+            <div class="value" id="ventasHoy">$0.00</div>
+            <div class="label">Ventas Hoy</div>
+        </div>
+    </div>
+    
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="icon text-primary">
+                <i class="fas fa-file-invoice"></i>
+            </div>
+            <div class="value" id="facturasHoy">0</div>
+            <div class="label">Facturas Hoy</div>
+        </div>
+    </div>
+    
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="icon text-warning">
+                <i class="fas fa-exclamation-triangle"></i>
+            </div>
+            <div class="value" id="stockBajo">0</div>
+            <div class="label">Stock Bajo</div>
+        </div>
+    </div>
+    
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="icon text-info">
+                <i class="fas fa-users"></i>
+            </div>
+            <div class="value" id="totalClientes">0</div>
+            <div class="label">Total Clientes</div>
+        </div>
+    </div>
+</div>
+
+<!-- Gráficos y tablas -->
+<div class="row">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <i class="fas fa-chart-line"></i> Ventas Últimos 7 Días
+            </div>
+            <div class="card-body">
+                <canvas id="ventasChart" height="200"></canvas>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <i class="fas fa-trophy"></i> Productos Más Vendidos (30 días)
+            </div>
+            <div class="card-body">
+                <div id="topProductos">
+                    <div class="text-center text-muted">
+                        <i class="fas fa-spinner fa-spin fa-2x"></i>
+                        <p>Cargando datos...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <i class="fas fa-history"></i> Últimas Facturas
+            </div>
+            <div class="card-body">
+                <table class="table table-hover" id="ultimasFacturas">
+                    <thead>
+                        <tr>
+                            <th>Número</th>
+                            <th>Fecha</th>
+                            <th>Cliente</th>
+                            <th>Total</th>
+                            <th>Estado</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td colspan="5" class="text-center text-muted">
+                                <i class="fas fa-spinner fa-spin"></i> Cargando...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
+<script>
+    let ventasChart = null;
+    
+    // Cargar datos del dashboard
+    function loadDashboard() {
+        $.get('/api/dashboard', function(data) {
+            // Actualizar estadísticas
+            $('#ventasHoy').text('$' + parseFloat(data.ventas_hoy.total_ventas || 0).toFixed(2));
+            $('#facturasHoy').text(data.ventas_hoy.total_facturas || 0);
+            $('#stockBajo').text(data.stock_bajo);
+            $('#totalClientes').text(data.total_clientes);
+            
+            // Gráfico de ventas
+            const labels = data.ventas_semana.map(v => {
+                const fecha = new Date(v.fecha);
+                return fecha.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+            });
+            
+            const valores = data.ventas_semana.map(v => v.total || 0);
+            
+            if (ventasChart) {
+                ventasChart.destroy();
+            }
+            
+            const ctx = document.getElementById('ventasChart').getContext('2d');
+            ventasChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Ventas ($)',
+                        data: valores,
+                        borderColor: 'rgb(102, 126, 234)',
+                        backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                        tension: 0.4,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                callback: function(value) {
+                                    return '$' + value.toFixed(2);
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+            
+            // Top productos
+            let topHtml = '';
+            if (data.top_productos.length === 0) {
+                topHtml = '<p class="text-muted text-center">No hay datos de ventas recientes</p>';
+            } else {
+                topHtml = '<div class="list-group">';
+                data.top_productos.forEach((producto, index) => {
+                    const colors = ['primary', 'success', 'info', 'warning', 'secondary'];
+                    const color = colors[index % colors.length];
+                    
+                    topHtml += `
+                        <div class="list-group-item d-flex justify-content-between align-items-center">
+                            <div>
+                                <span class="badge badge-${color} mr-2">${index + 1}</span>
+                                ${producto.nombre}
+                            </div>
+                            <span class="badge badge-${color} badge-pill">${producto.total_vendido} vendidos</span>
+                        </div>
+                    `;
+                });
+                topHtml += '</div>';
+            }
+            $('#topProductos').html(topHtml);
+        });
+    }
+    
+    // Cargar últimas facturas
+    function loadUltimasFacturas() {
+        $.get('/api/facturas', function(facturas) {
+            let html = '';
+            
+            if (facturas.length === 0) {
+                html = '<tr><td colspan="5" class="text-center text-muted">No hay facturas registradas</td></tr>';
+            } else {
+                facturas.slice(0, 10).forEach(function(factura) {
+                    const fecha = new Date(factura.fecha);
+                    const fechaStr = fecha.toLocaleDateString('es-ES') + ' ' + fecha.toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'});
+                    
+                    html += `
+                        <tr>
+                            <td><a href="/facturas#${factura.id}">${factura.numero_factura}</a></td>
+                            <td>${fechaStr}</td>
+                            <td>${factura.cliente_nombre || 'Cliente General'}</td>
+                            <td><strong>$${parseFloat(factura.total).toFixed(2)}</strong></td>
+                            <td><span class="badge badge-success">${factura.estado}</span></td>
+                        </tr>
+                    `;
+                });
+            }
+            
+            $('#ultimasFacturas tbody').html(html);
+        });
+    }
+    
+    // Cargar datos al iniciar
+    $(document).ready(function() {
+        loadDashboard();
+        loadUltimasFacturas();
+        
+        // Actualizar cada 60 segundos
+        setInterval(function() {
+            loadDashboard();
+            loadUltimasFacturas();
+        }, 60000);
+    });
+</script>
+{% endblock %}

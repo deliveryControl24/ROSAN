@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Reportes - ROSAN{% endblock %}
+{% block content %}
+<h2 class="mb-4">Reportes y Estadísticas</h2>
+<div class="row mb-3">
+    <div class="col-md-3"><input type="date" class="form-control" id="fechaInicio"></div>
+    <div class="col-md-3"><input type="date" class="form-control" id="fechaFin"></div>
+    <div class="col-md-3"><button class="btn btn-primary btn-block" id="btnGenerar"><i class="fas fa-search"></i> Generar</button></div>
+    <div class="col-md-3"><button class="btn btn-success btn-block" onclick="window.print()"><i class="fas fa-print"></i> Imprimir</button></div>
+</div>
+<div class="row">
+    <div class="col-md-3"><div class="stat-card"><div class="icon text-success"><i class="fas fa-dollar-sign"></i></div><div class="value" id="ventasTotal">$0.00</div><div class="label">Total Ventas</div></div></div>
+    <div class="col-md-3"><div class="stat-card"><div class="icon text-primary"><i class="fas fa-shopping-cart"></i></div><div class="value" id="totalFacturas">0</div><div class="label">Facturas</div></div></div>
+    <div class="col-md-3"><div class="stat-card"><div class="icon text-info"><i class="fas fa-chart-line"></i></div><div class="value" id="ventaPromedio">$0.00</div><div class="label">Venta Promedio</div></div></div>
+    <div class="col-md-3"><div class="stat-card"><div class="icon text-warning"><i class="fas fa-box"></i></div><div class="value" id="productosVendidos">0</div><div class="label">Productos Vendidos</div></div></div>
+</div>
+<div class="row mt-4">
+    <div class="col-md-6"><div class="card"><div class="card-header">Ventas por Día</div><div class="card-body"><canvas id="ventasDiarias" height="200"></canvas></div></div></div>
+    <div class="col-md-6"><div class="card"><div class="card-header">Ventas por Categoría</div><div class="card-body"><canvas id="ventasCategorias" height="200"></canvas></div></div></div>
+</div>
+<div class="row mt-4">
+    <div class="col-12"><div class="card"><div class="card-header">Top 10 Productos Más Vendidos</div><div class="card-body"><canvas id="topProductos" height="150"></canvas></div></div></div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
+<script>
+let charts={};
+$('#btnGenerar').click(()=>{const fi=$('#fechaInicio').val(),ff=$('#fechaFin').val();
+if(!fi||!ff){showMessage('Seleccione el rango de fechas','warning');return;}
+$.get('/api/facturas',d=>{const facturas=d.filter(x=>x.fecha>=fi&&x.fecha<=ff+' 23:59:59');
+if(facturas.length===0){showMessage('No hay datos en el periodo','info');return;}
+const total=facturas.reduce((s,f)=>s+parseFloat(f.total),0);
+const promedio=total/facturas.length;
+$('#ventasTotal').text('$'+total.toFixed(2));$('#totalFacturas').text(facturas.length);$('#ventaPromedio').text('$'+promedio.toFixed(2));
+const ventasDia={};facturas.forEach(f=>{const fecha=f.fecha.split(' ')[0];ventasDia[fecha]=(ventasDia[fecha]||0)+parseFloat(f.total);});
+Object.keys(charts).forEach(k=>charts[k].destroy());
+charts.ventasDiarias=new Chart($('#ventasDiarias')[0].getContext('2d'),{type:'bar',data:{labels:Object.keys(ventasDia),
+datasets:[{label:'Ventas',data:Object.values(ventasDia),backgroundColor:'rgba(102,126,234,0.5)',borderColor:'rgb(102,126,234)',borderWidth:1}]},
+options:{responsive:true,maintainAspectRatio:false,scales:{y:{beginAtZero:true}}}});
+const detallePromise=facturas.map(f=>$.get('/api/facturas/'+f.id));
+Promise.all(detallePromise).then(results=>{let totalProductos=0;const categorias={},productos={};
+results.forEach(r=>{r.detalles.forEach(d=>{totalProductos+=d.cantidad;
+const cat=r.detalles[0]?.categoria||'Otros';categorias[cat]=(categorias[cat]||0)+d.subtotal;
+productos[d.producto_nombre]=(productos[d.producto_nombre]||0)+d.cantidad;});});
+$('#productosVendidos').text(totalProductos);
+charts.ventasCategorias=new Chart($('#ventasCategorias')[0].getContext('2d'),{type:'doughnut',
+data:{labels:Object.keys(categorias),datasets:[{data:Object.values(categorias),backgroundColor:['#667eea','#764ba2','#f093fb','#4facfe','#43e97b']}]},
+options:{responsive:true,maintainAspectRatio:false}});
+const topProds=Object.entries(productos).sort((a,b)=>b[1]-a[1]).slice(0,10);
+charts.topProductos=new Chart($('#topProductos')[0].getContext('2d'),{type:'horizontalBar',
+data:{labels:topProds.map(x=>x[0]),datasets:[{label:'Cantidad',data:topProds.map(x=>x[1]),backgroundColor:'rgba(102,126,234,0.5)'}]},
+options:{responsive:true,maintainAspectRatio:false,scales:{x:{beginAtZero:true}}}});});});});
+$(()=>{$('#fechaInicio').val(new Date(Date.now()-30*864e5).toISOString().split('T')[0]);
+$('#fechaFin').val(new Date().toISOString().split('T')[0]);$('#btnGenerar').click();});
+</script>
+{% endblock %}

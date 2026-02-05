@@ -1,0 +1,299 @@
+{% extends "base.html" %}
+
+{% block title %}Inventario - ROSAN{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2>Gestión de Inventario</h2>
+    <button class="btn btn-primary" data-toggle="modal" data-target="#productoModal" onclick="nuevoProducto()">
+        <i class="fas fa-plus"></i> Nuevo Producto
+    </button>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <i class="fas fa-boxes"></i> Lista de Productos
+    </div>
+    <div class="card-body">
+        <div class="row mb-3">
+            <div class="col-md-6">
+                <input type="text" class="form-control" id="buscar" placeholder="Buscar productos...">
+            </div>
+            <div class="col-md-3">
+                <select class="form-control" id="filtroCategoria">
+                    <option value="">Todas las categorías</option>
+                    <option value="Fotografía">Fotografía</option>
+                    <option value="Sublimación">Sublimación</option>
+                    <option value="Banner">Banner</option>
+                    <option value="Tarjetas">Tarjetas</option>
+                    <option value="Cuadros">Cuadros</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <select class="form-control" id="filtroStock">
+                    <option value="">Todo el stock</option>
+                    <option value="bajo">Stock bajo (< 10)</option>
+                    <option value="sin">Sin stock</option>
+                </select>
+            </div>
+        </div>
+        
+        <div class="table-responsive">
+            <table class="table table-hover" id="tablaProductos">
+                <thead>
+                    <tr>
+                        <th>Código</th>
+                        <th>Nombre</th>
+                        <th>Categoría</th>
+                        <th>Precio</th>
+                        <th>Costo</th>
+                        <th>Stock</th>
+                        <th>Margen</th>
+                        <th>Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td colspan="8" class="text-center">
+                            <i class="fas fa-spinner fa-spin"></i> Cargando...
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Producto -->
+<div class="modal fade" id="productoModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="productoModalTitulo">Nuevo Producto</h5>
+                <button type="button" class="close" data-dismiss="modal">
+                    <span>&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <form id="formProducto">
+                    <input type="hidden" id="productoId">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label>Código *</label>
+                                <input type="text" class="form-control" id="productoCodigo" required>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label>Categoría *</label>
+                                <select class="form-control" id="productoCategoria" required>
+                                    <option value="">Seleccionar...</option>
+                                    <option value="Fotografía">Fotografía</option>
+                                    <option value="Sublimación">Sublimación</option>
+                                    <option value="Banner">Banner</option>
+                                    <option value="Tarjetas">Tarjetas</option>
+                                    <option value="Cuadros">Cuadros</option>
+                                    <option value="Otros">Otros</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Nombre *</label>
+                        <input type="text" class="form-control" id="productoNombre" required>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-4">
+                            <div class="form-group">
+                                <label>Precio de Venta *</label>
+                                <div class="input-group">
+                                    <div class="input-group-prepend">
+                                        <span class="input-group-text">$</span>
+                                    </div>
+                                    <input type="number" class="form-control" id="productoPrecio" step="0.01" required>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="form-group">
+                                <label>Costo</label>
+                                <div class="input-group">
+                                    <div class="input-group-prepend">
+                                        <span class="input-group-text">$</span>
+                                    </div>
+                                    <input type="number" class="form-control" id="productoCosto" step="0.01" value="0">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="form-group">
+                                <label>Stock Inicial</label>
+                                <input type="number" class="form-control" id="productoStock" value="0">
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Descripción</label>
+                        <textarea class="form-control" id="productoDescripcion" rows="3"></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" id="btnGuardarProducto">Guardar</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let productos = [];
+    let productoEditando = null;
+    
+    function cargarProductos() {
+        $.get('/api/productos', function(data) {
+            productos = data;
+            mostrarProductos();
+        });
+    }
+    
+    function mostrarProductos() {
+        const busqueda = $('#buscar').val().toLowerCase();
+        const categoria = $('#filtroCategoria').val();
+        const stock = $('#filtroStock').val();
+        
+        let productosFiltrados = productos.filter(p => {
+            const matchBusqueda = p.nombre.toLowerCase().includes(busqueda) || 
+                                 p.codigo.toLowerCase().includes(busqueda);
+            const matchCategoria = !categoria || p.categoria === categoria;
+            let matchStock = true;
+            
+            if (stock === 'bajo') matchStock = p.stock < 10;
+            if (stock === 'sin') matchStock = p.stock === 0;
+            
+            return matchBusqueda && matchCategoria && matchStock;
+        });
+        
+        let html = '';
+        if (productosFiltrados.length === 0) {
+            html = '<tr><td colspan="8" class="text-center text-muted">No se encontraron productos</td></tr>';
+        } else {
+            productosFiltrados.forEach(p => {
+                const margen = p.costo > 0 ? ((p.precio - p.costo) / p.costo * 100).toFixed(1) : '-';
+                const stockClass = p.stock === 0 ? 'danger' : (p.stock < 10 ? 'warning' : 'success');
+                
+                html += `
+                    <tr>
+                        <td><code>${p.codigo}</code></td>
+                        <td>${p.nombre}</td>
+                        <td><span class="badge badge-info">${p.categoria}</span></td>
+                        <td><strong>$${parseFloat(p.precio).toFixed(2)}</strong></td>
+                        <td>$${parseFloat(p.costo).toFixed(2)}</td>
+                        <td><span class="badge badge-${stockClass}">${p.stock}</span></td>
+                        <td>${margen !== '-' ? margen + '%' : '-'}</td>
+                        <td>
+                            <button class="btn btn-sm btn-warning" onclick="editarProducto(${p.id})">
+                                <i class="fas fa-edit"></i>
+                            </button>
+                            <button class="btn btn-sm btn-danger" onclick="eliminarProducto(${p.id})">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+        
+        $('#tablaProductos tbody').html(html);
+    }
+    
+    window.nuevoProducto = function() {
+        productoEditando = null;
+        $('#productoModalTitulo').text('Nuevo Producto');
+        $('#formProducto')[0].reset();
+        $('#productoId').val('');
+    };
+    
+    window.editarProducto = function(id) {
+        productoEditando = productos.find(p => p.id === id);
+        if (!productoEditando) return;
+        
+        $('#productoModalTitulo').text('Editar Producto');
+        $('#productoId').val(productoEditando.id);
+        $('#productoCodigo').val(productoEditando.codigo);
+        $('#productoNombre').val(productoEditando.nombre);
+        $('#productoCategoria').val(productoEditando.categoria);
+        $('#productoPrecio').val(productoEditando.precio);
+        $('#productoCosto').val(productoEditando.costo);
+        $('#productoStock').val(productoEditando.stock);
+        $('#productoDescripcion').val(productoEditando.descripcion);
+        
+        $('#productoModal').modal('show');
+    };
+    
+    window.eliminarProducto = function(id) {
+        if (!confirm('¿Está seguro de eliminar este producto?')) return;
+        
+        $.ajax({
+            url: '/api/productos/' + id,
+            method: 'DELETE',
+            success: function() {
+                showMessage('Producto eliminado exitosamente', 'success');
+                cargarProductos();
+            },
+            error: function() {
+                showMessage('Error al eliminar el producto', 'danger');
+            }
+        });
+    };
+    
+    $('#btnGuardarProducto').click(function() {
+        const producto = {
+            codigo: $('#productoCodigo').val(),
+            nombre: $('#productoNombre').val(),
+            categoria: $('#productoCategoria').val(),
+            precio: parseFloat($('#productoPrecio').val()),
+            costo: parseFloat($('#productoCosto').val()) || 0,
+            stock: parseInt($('#productoStock').val()) || 0,
+            descripcion: $('#productoDescripcion').val()
+        };
+        
+        if (!producto.codigo || !producto.nombre || !producto.categoria || !producto.precio) {
+            showMessage('Por favor complete los campos requeridos', 'warning');
+            return;
+        }
+        
+        const url = productoEditando ? '/api/productos/' + productoEditando.id : '/api/productos';
+        const method = productoEditando ? 'PUT' : 'POST';
+        
+        $.ajax({
+            url: url,
+            method: method,
+            contentType: 'application/json',
+            data: JSON.stringify(producto),
+            success: function() {
+                showMessage(productoEditando ? 'Producto actualizado' : 'Producto creado', 'success');
+                $('#productoModal').modal('hide');
+                cargarProductos();
+            },
+            error: function(xhr) {
+                showMessage('Error: ' + (xhr.responseJSON?.error || 'Error desconocido'), 'danger');
+            }
+        });
+    });
+    
+    $('#buscar, #filtroCategoria, #filtroStock').on('change input', function() {
+        mostrarProductos();
+    });
+    
+    $(document).ready(function() {
+        cargarProductos();
+    });
+</script>
+{% endblock %}
